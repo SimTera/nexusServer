@@ -18,10 +18,22 @@ func configure(_ app: Application) async throws {
         tls: .prefer(try .init(configuration: .clientDefault)))
     ), as: .psql)
 
+    // Migrations - ORDER MATTERS!
+    // 1. Organizations (independiente, debe ir ANTES de Roles para la FK)
+    app.migrations.add(CreateOrganization())
+    
+    // 2. Roles (puede referenciar organizations)
+    app.migrations.add(CreateRole())
+    
+    // 3. Users (depende de roles y organizations)
+    app.migrations.add(CreateUser())
+    
+    // 4. Ejemplo Todo (puedes eliminarlo después)
     app.migrations.add(CreateTodo())
 
     app.views.use(.leaf)
 
+    // register routes
     // register routes
     try routes(app)
 }
