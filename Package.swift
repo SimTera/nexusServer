@@ -17,6 +17,8 @@ let package = Package(
         .package(url: "https://github.com/vapor/leaf.git", from: "4.5.1"),
         // 🔵 Non-blocking, event-driven networking for Swift. Used for custom executors
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.101.0"),
+        // 🔑 JWT para autenticación
+        .package(url: "https://github.com/vapor/jwt.git", from: "5.0.0"),
         // 📦 Modelos compartidos entre servidor y app
         .package(path: "/Users/terinami/Developer/Proyects/Swift/NexusShared"),
     ],
@@ -31,6 +33,7 @@ let package = Package(
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NexusShared", package: "NexusShared"),
+                .product(name: "JWT", package: "jwt"),
             ],
             swiftSettings: swiftSettings
         ),

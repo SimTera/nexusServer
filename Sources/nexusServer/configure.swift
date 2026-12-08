@@ -3,6 +3,7 @@ import Fluent
 import FluentPostgresDriver
 import Leaf
 import Vapor
+import JWT
 
 /// configures your application
 func configure(_ app: Application) async throws {
@@ -30,6 +31,10 @@ func configure(_ app: Application) async throws {
     
     // 4. Ejemplo Todo (puedes eliminarlo después)
     app.migrations.add(CreateTodo())
+
+    // JWT - clave secreta desde variable de entorno
+    let secret = Environment.get("JWT_SECRET") ?? "nexus-dev-secret-change-in-production"
+    await app.jwt.keys.add(hmac: .init(stringLiteral: secret), digestAlgorithm: .sha256)
 
     app.views.use(.leaf)
 
