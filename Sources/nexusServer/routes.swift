@@ -2,6 +2,7 @@ import Fluent
 import Vapor
 
 func routes(_ app: Application) throws {
+    // Rutas públicas
     app.get { req async throws in
         try await req.view.render("index", ["title": "Hello Vapor!"])
     }
@@ -10,6 +11,13 @@ func routes(_ app: Application) throws {
         "Hello, world!"
     }
 
+    // Auth — público (register, login)
     try app.register(collection: AuthController())
+
+    // Rutas protegidas con JWT
+    let protected = app.grouped(JWTMiddleware())
+    _ = protected // Se irán añadiendo controllers aquí
+
+    // Todo (ejemplo, eliminar después)
     try app.register(collection: TodoController())
 }

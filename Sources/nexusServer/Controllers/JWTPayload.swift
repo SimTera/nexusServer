@@ -6,6 +6,7 @@
 //
 
 import JWT
+import Vapor
 import Foundation
 
 /// Payload del token JWT
@@ -27,3 +28,11 @@ struct NexusJWTPayload: JWTPayload {
         try expiration.verifyNotExpired()
     }
 }
+// MARK: - Storage Key
+
+extension NexusJWTPayload {
+    struct PayloadStorageKey: StorageKey {
+        typealias Value = NexusJWTPayload
+    }
+}
+
