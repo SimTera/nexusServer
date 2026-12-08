@@ -7,6 +7,7 @@
 
 import Fluent
 import Foundation
+import NexusShared
 
 final class Role: Model, @unchecked Sendable {
     static let schema = "roles"
@@ -23,6 +24,9 @@ final class Role: Model, @unchecked Sendable {
     @Field(key: "description")
     var description: String       // Qué puede hacer este rol
     
+    @Field(key: "permissions")
+    var permissions: Permissions  // Permisos asignados al rol
+    
     @Field(key: "is_system")
     var isSystem: Bool            // true = NO se puede eliminar, false = creado por usuario
     
@@ -34,12 +38,26 @@ final class Role: Model, @unchecked Sendable {
     
     init() { }
     
-    init(id: UUID? = nil, code: String, name: String, description: String, isSystem: Bool = false, organizationID: UUID? = nil) {
+    init(id: UUID? = nil, code: String, name: String, description: String, permissions: Permissions, isSystem: Bool = false, organizationID: UUID? = nil) {
         self.id = id
         self.code = code
         self.name = name
         self.description = description
+        self.permissions = permissions
         self.isSystem = isSystem
         self.$organization.id = organizationID
+    }
+}
+
+// MARK: - DTO
+
+extension Role {
+    func toDTO() throws -> RoleDTO {
+        try RoleDTO(
+            id: requireID(),
+            name: name,
+            permissions: permissions,
+            isSystem: isSystem
+        )
     }
 }

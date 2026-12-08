@@ -7,7 +7,7 @@
 
 import Fluent
 import Foundation
-
+import NexusShared
 
 final class User: Model, @unchecked Sendable {
     static let schema = "users"
@@ -33,15 +33,38 @@ final class User: Model, @unchecked Sendable {
     @Field(key: "is_active")
     var isActive: Bool
     
+    @Field(key: "must_change_password")
+    var mustChangePassword: Bool
+    
+    @Timestamp(key: "created_at", on: .create)
+    var createdAt: Date?
+    
     init() {  }
     
-    init(id: UUID? = nil, organization: Organization, name: String, email: String, passwordHash: String, role: Role, isActive: Bool) {
+    init(id: UUID? = nil, organizationID: UUID, name: String, email: String, passwordHash: String, roleID: UUID, isActive: Bool = true, mustChangePassword: Bool = true) {
         self.id = id
-        self.organization = organization
+        self.$organization.id = organizationID
         self.name = name
         self.email = email
         self.passwordHash = passwordHash
-        self.role = role
+        self.$role.id = roleID
         self.isActive = isActive
+        self.mustChangePassword = mustChangePassword
+    }
+}
+
+// MARK: - DTO
+
+extension User {
+    func toDTO() throws -> UserDTO {
+        try UserDTO(
+            id: requireID(),
+            name: name,
+            email: email,
+            roleID: $role.id,
+            isActive: isActive,
+            mustChangePassword: mustChangePassword,
+            createdAt: createdAt ?? Date()
+        )
     }
 }
