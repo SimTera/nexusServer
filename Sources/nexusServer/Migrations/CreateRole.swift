@@ -6,6 +6,7 @@
 //
 
 import Fluent
+import NexusShared
 
 struct CreateRole: AsyncMigration {
     func prepare(on database: any Database) async throws {
@@ -15,10 +16,11 @@ struct CreateRole: AsyncMigration {
             .field("code", .string, .required)
             .field("name", .string, .required)
             .field("description", .string, .required)
+            .field("permissions", .array(of: .string), .required)   // Array de strings JSON
             .field("is_system", .bool, .required)
-            .field("organization_id", .uuid)                // NULL = rol del sistema
+            .field("organization_id", .uuid)                        // NULL = rol del sistema
             .field("created_at", .datetime)
-            .unique(on: "code", "organization_id")          // Combinación única
+            .unique(on: "code", "organization_id")                  // Combinación única
             .foreignKey("organization_id", references: "organizations", "id", onDelete: .cascade)
             .create()
         
@@ -27,6 +29,7 @@ struct CreateRole: AsyncMigration {
             code: "admin",
             name: "Administrador",
             description: "Acceso completo dentro de su organización. Gestiona usuarios, configuración y todos los recursos.",
+            permissions: .adminRole,
             isSystem: true,
             organizationID: nil  // NULL = disponible para todas las orgs
         )
@@ -35,6 +38,7 @@ struct CreateRole: AsyncMigration {
             code: "technician",
             name: "Técnico",
             description: "Puede crear y modificar tareas. Acceso de lectura a usuarios y organización.",
+            permissions: .technicianRole,
             isSystem: true,
             organizationID: nil
         )
@@ -43,6 +47,7 @@ struct CreateRole: AsyncMigration {
             code: "operator",
             name: "Operador",
             description: "Puede actualizar estado de tareas. Acceso limitado de solo lectura.",
+            permissions: .operatorRole,
             isSystem: true,
             organizationID: nil
         )
