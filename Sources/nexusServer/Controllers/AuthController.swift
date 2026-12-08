@@ -10,6 +10,8 @@ import Vapor
 import JWT
 import NexusShared
 
+// MARK: - Controller
+
 struct AuthController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let auth = routes.grouped("api", "auth")
@@ -22,25 +24,20 @@ struct AuthController: RouteCollection {
 
 extension AuthController {
     
-    /// Crea una organización nueva y su usuario administrador
-    /// POST /api/auth/register
     @Sendable
-    func register(req: Request) async throws -> TokenResponse {
-        let input = try req.content.decode(RegisterRequest.self)
+    func register(req: Request) async throws -> AuthResponse {
+        let input = try req.content.decode(CreateOrganizationRequest.self)
+        try input.validate()
+        let normalized = input.normalized()
         
-        // Validaciones básicas
-        try RegisterRequest.validate(content: req)
-        
-        // Comprobar que el email no existe ya
         let existingUser = try await User.query(on: req.db)
-            .filter(\.$email == input.email)
+            .filter(\.$email == normalized.adminEmail)
             .first()
         
         guard existingUser == nil else {
             throw Abort(.conflict, reason: "El email ya está registrado.")
         }
         
-        // Buscar el rol de administrador del sistema
         guard let adminRole = try await Role.query(on: req.db)
             .filter(\.$code == "admin")
             .filter(\.$isSystem == true)
@@ -49,16 +46,14 @@ extension AuthController {
             throw Abort(.internalServerError, reason: "Rol de administrador no encontrado.")
         }
         
-        // Crear la organización (sin owner todavía)
-        let organization = Organization(name: input.organizationName)
+        let organization = Organization(name: normalized.organizationName)
         try await organization.save(on: req.db)
         
-        // Crear el usuario administrador
-        let passwordHash = try Bcrypt.hash(input.password)
+        let passwordHash = try Bcrypt.hash(normalized.adminPassword)
         let user = User(
             organizationID: try organization.requireID(),
-            name: input.name,
-            email: input.email,
+            name: normalized.adminName,
+            email: normalized.adminEmail,
             passwordHash: passwordHash,
             roleID: try adminRole.requireID(),
             isActive: true,
@@ -66,11 +61,9 @@ extension AuthController {
         )
         try await user.save(on: req.db)
         
-        // Actualizar el owner de la organización
         organization.$owner.id = try user.requireID()
         try await organization.save(on: req.db)
         
-        // Generar token JWT
         return try await generateToken(user: user, organization: organization, role: adminRole, req: req)
     }
 }
@@ -79,15 +72,14 @@ extension AuthController {
 
 extension AuthController {
     
-    /// Login con email y contraseña
-    /// POST /api/auth/login
     @Sendable
-    func login(req: Request) async throws -> TokenResponse {
+    func login(req: Request) async throws -> AuthResponse {
         let input = try req.content.decode(LoginRequest.self)
+        try input.validate()
+        let normalized = input.normalized()
         
-        // Buscar usuario por email
         guard let user = try await User.query(on: req.db)
-            .filter(\.$email == input.email)
+            .filter(\.$email == normalized.email)
             .with(\.$role)
             .with(\.$organization)
             .first()
@@ -95,13 +87,11 @@ extension AuthController {
             throw Abort(.unauthorized, reason: "Email o contraseña incorrectos.")
         }
         
-        // Verificar que está activo
         guard user.isActive else {
             throw Abort(.forbidden, reason: "El usuario está desactivado.")
         }
         
-        // Verificar contraseña
-        guard try Bcrypt.verify(input.password, created: user.passwordHash) else {
+        guard try Bcrypt.verify(normalized.password, created: user.passwordHash) else {
             throw Abort(.unauthorized, reason: "Email o contraseña incorrectos.")
         }
         
@@ -113,40 +103,14 @@ extension AuthController {
 
 extension AuthController {
     
-    private func generateToken(user: User, organization: Organization, role: Role, req: Request) async throws -> TokenResponse {
+    private func generateToken(user: User, organization: Organization, role: Role, req: Request) async throws -> AuthResponse {
         let payload = NexusJWTPayload(
             userID: try user.requireID(),
             organizationID: try organization.requireID(),
             roleCode: role.code,
-            expiration: .init(value: Date().addingTimeInterval(60 * 60 * 24 * 7)) // 7 días
+            expiration: .init(value: Date().addingTimeInterval(60 * 60 * 24 * 7))
         )
         let token = try await req.jwt.sign(payload)
-        return TokenResponse(token: token, user: try user.toDTO())
+        return AuthResponse(token: token, user: try user.toDTO())
     }
-}
-
-// MARK: - Request / Response DTOs (solo servidor)
-
-struct RegisterRequest: Content, Validatable {
-    let organizationName: String
-    let name: String
-    let email: String
-    let password: String
-    
-    static func validations(_ validations: inout Validations) {
-        validations.add("organizationName", as: String.self, is: !.empty)
-        validations.add("name", as: String.self, is: !.empty)
-        validations.add("email", as: String.self, is: .email)
-        validations.add("password", as: String.self, is: .count(8...))
-    }
-}
-
-struct LoginRequest: Content {
-    let email: String
-    let password: String
-}
-
-struct TokenResponse: Content {
-    let token: String
-    let user: UserDTO
 }
