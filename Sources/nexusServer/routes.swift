@@ -18,6 +18,7 @@ func routes(_ app: Application) throws {
     let protected = app.grouped(JWTMiddleware())
     try protected.register(collection: UserController())
     try protected.register(collection: OrganizationController())
+    try protected.register(collection: RoleController())
 
     // Todo (ejemplo, eliminar después)
     try app.register(collection: TodoController())
