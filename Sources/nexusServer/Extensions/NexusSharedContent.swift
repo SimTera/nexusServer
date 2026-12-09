@@ -18,6 +18,7 @@ extension CreateUserRequest: @retroactive Content {}
 extension UpdateUserRequest: @retroactive Content {}
 extension UserDTO: @retroactive Content {}
 extension OrganizationDTO: @retroactive Content {}
+extension UpdateOrganizationRequest: @retroactive Content {}
 
 extension APIError: @retroactive AbortError {
     public var status: HTTPResponseStatus {
