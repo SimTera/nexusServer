@@ -29,8 +29,8 @@ func configure(_ app: Application) async throws {
     // 3. Users (depende de roles y organizations)
     app.migrations.add(CreateUser())
     
-    // 4. Ejemplo Todo (puedes eliminarlo después)
-    app.migrations.add(CreateTodo())
+    // 4. Refresh Token
+    app.migrations.add(CreateRefreshToken())
 
     // JWT - clave secreta desde variable de entorno
     let secret = Environment.get("JWT_SECRET") ?? "nexus-dev-secret-change-in-production"

@@ -14,6 +14,7 @@ import NexusShared
 extension CreateOrganizationRequest: @retroactive Content {}
 extension LoginRequest: @retroactive Content {}
 extension AuthResponse: @retroactive Content {}
+extension RefreshResponse: @retroactive Content {}
 extension CreateUserRequest: @retroactive Content {}
 extension UpdateUserRequest: @retroactive Content {}
 extension UserDTO: @retroactive Content {}
@@ -22,6 +23,7 @@ extension UpdateOrganizationRequest: @retroactive Content {}
 extension RoleDTO: @retroactive Content {}
 extension CreateRoleRequest: @retroactive Content {}
 extension UpdateRoleRequest: @retroactive Content {}
+extension ChangePasswordRequest: @retroactive Content {}
 
 extension APIError: @retroactive AbortError {
     public var status: HTTPResponseStatus {
