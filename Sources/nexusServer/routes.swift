@@ -16,7 +16,7 @@ func routes(_ app: Application) throws {
 
     // Rutas protegidas con JWT
     let protected = app.grouped(JWTMiddleware())
-    _ = protected // Se irán añadiendo controllers aquí
+    try protected.register(collection: UserController())
 
     // Todo (ejemplo, eliminar después)
     try app.register(collection: TodoController())

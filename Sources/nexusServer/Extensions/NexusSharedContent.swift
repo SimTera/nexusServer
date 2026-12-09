@@ -14,3 +14,17 @@ import NexusShared
 extension CreateOrganizationRequest: @retroactive Content {}
 extension LoginRequest: @retroactive Content {}
 extension AuthResponse: @retroactive Content {}
+extension CreateUserRequest: @retroactive Content {}
+extension UpdateUserRequest: @retroactive Content {}
+extension UserDTO: @retroactive Content {}
+extension OrganizationDTO: @retroactive Content {}
+
+extension APIError: @retroactive AbortError {
+    public var status: HTTPResponseStatus {
+        HTTPResponseStatus(statusCode: code.httpStatusCode)
+    }
+    
+    public var reason: String {
+        message
+    }
+}
