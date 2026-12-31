@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "nexusServer",
     platforms: [
-       .macOS(.v13)
+       .macOS(.v14)
     ],
     dependencies: [
         // 💧 A server-side Swift web framework.
@@ -13,6 +13,8 @@ let package = Package(
         .package(url: "https://github.com/vapor/fluent.git", from: "4.13.0"),
         // 🐘 Fluent driver for Postgres.
         .package(url: "https://github.com/vapor/fluent-postgres-driver.git", from: "2.12.0"),
+        // 🗄️ SQLKit para consultas SQL directas en testing.
+        .package(url: "https://github.com/vapor/sql-kit.git", from: "3.36.0"),
         // 🍃 An expressive, performant, and extensible templating language built for Swift.
         .package(url: "https://github.com/vapor/leaf.git", from: "4.5.1"),
         // 🔵 Non-blocking, event-driven networking for Swift. Used for custom executors
@@ -40,8 +42,28 @@ let package = Package(
         .testTarget(
             name: "nexusServerTests",
             dependencies: [
+
                 .target(name: "nexusServer"),
-                .product(name: "VaporTesting", package: "vapor"),
+
+                .product(
+                    name: "VaporTesting",
+                    package: "vapor"
+                ),
+
+                .product(
+                    name: "Vapor",
+                    package: "vapor"
+                ),
+
+                .product(
+                    name: "Fluent",
+                    package: "fluent"
+                ),
+
+                .product(
+                    name: "SQLKit",
+                    package: "sql-kit"
+                ),
             ],
             swiftSettings: swiftSettings
         )

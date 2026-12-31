@@ -1,3 +1,8 @@
+//
+//  configure.swift
+//  nexusServer
+//
+
 import NIOSSL
 import Fluent
 import FluentPostgresDriver
@@ -5,40 +10,56 @@ import Leaf
 import Vapor
 import JWT
 
-/// configures your application
+/// Configura los servicios de la aplicación Vapor.
+///
+/// ServerConfiguration centraliza la lectura y validación
+/// de las variables de entorno antes de inicializar los servicios.
 func configure(_ app: Application) async throws {
-    // uncomment to serve files from /Public folder
-    // app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory))
 
-    app.databases.use(DatabaseConfigurationFactory.postgres(configuration: .init(
-        hostname: Environment.get("DATABASE_HOST") ?? "localhost",
-        port: Environment.get("DATABASE_PORT").flatMap(Int.init(_:)) ?? SQLPostgresConfiguration.ianaPortNumber,
-        username: Environment.get("DATABASE_USERNAME") ?? "vapor_username",
-        password: Environment.get("DATABASE_PASSWORD") ?? "vapor_password",
-        database: Environment.get("DATABASE_NAME") ?? "vapor_database",
-        tls: .prefer(try .init(configuration: .clientDefault)))
-    ), as: .psql)
+    // MARK: - Server Configuration
 
-    // Migrations - ORDER MATTERS!
-    // 1. Organizations (independiente, debe ir ANTES de Roles para la FK)
+    let config = try ServerConfiguration(
+        environment: app.environment
+    )
+
+    // MARK: - Database
+
+    app.databases.use(
+        DatabaseConfigurationFactory.postgres(
+            configuration: .init(
+                hostname: config.databaseHost,
+                port: config.databasePort,
+                username: config.databaseUsername,
+                password: config.databasePassword,
+                database: config.databaseName,
+                tls: .prefer(
+                    try .init(configuration: .clientDefault)
+                )
+            )
+        ),
+        as: .psql
+    )
+
+    // MARK: - Migrations
+
+    // Mantener el orden de las dependencias entre tablas.
     app.migrations.add(CreateOrganization())
-    
-    // 2. Roles (puede referenciar organizations)
     app.migrations.add(CreateRole())
-    
-    // 3. Users (depende de roles y organizations)
     app.migrations.add(CreateUser())
-    
-    // 4. Refresh Token
     app.migrations.add(CreateRefreshToken())
 
-    // JWT - clave secreta desde variable de entorno
-    let secret = Environment.get("JWT_SECRET") ?? "nexus-dev-secret-change-in-production"
-    await app.jwt.keys.add(hmac: .init(stringLiteral: secret), digestAlgorithm: .sha256)
+    // MARK: - JWT
+
+    await app.jwt.keys.add(
+        hmac: .init(stringLiteral: config.jwtSecret),
+        digestAlgorithm: .sha256
+    )
+
+    // MARK: - Views
 
     app.views.use(.leaf)
 
-    // register routes
-    // register routes
+    // MARK: - Routes
+
     try routes(app)
 }
