@@ -9,7 +9,18 @@ import Fluent
 import Vapor
 import NexusShared
 
+// MARK: - RoleController
+
+/// Gestiona los roles disponibles para la organización autenticada.
+///
+/// Los roles de sistema son globales y están protegidos frente
+/// a modificaciones y eliminaciones.
+///
+/// Los roles personalizados pertenecen exclusivamente a la
+/// organización que los crea.
 struct RoleController: RouteCollection {
+
+    // MARK: - Routes
     func boot(routes: any RoutesBuilder) throws {
         let roles = routes.grouped("api", "roles")
         roles.get(use: list)
@@ -22,21 +33,22 @@ struct RoleController: RouteCollection {
 // MARK: - List
 
 extension RoleController {
-    
-    /// Lista todos los roles disponibles (sistema + organización)
+
+    /// Obtiene los roles disponibles para la organización autenticada.
+    ///
     /// GET /api/roles
+    ///
+    /// Incluye los roles globales del sistema y los personalizados
+    /// de la propia organización.
+    ///
+    /// Disponible para cualquier usuario autenticado, sin requerir
+    /// permisos adicionales.
     @Sendable
     func list(req: Request) async throws -> [RoleDTO] {
-        let payload = try req.jwtPayload
-        
-        // Roles de sistema + roles de la organización
-        let roles = try await Role.query(on: req.db)
-            .group(.or) { group in
-                group.filter(\.$isSystem == true)
-                group.filter(\.$organization.$id == payload.organizationID)
-            }
-            .all()
-        
+        let actor = try req.authenticatedUser
+
+        let roles = try await Role.visibleQuery(for: actor, on: req.db).all()
+
         return try roles.map { try $0.toDTO() }
     }
 }
@@ -44,41 +56,54 @@ extension RoleController {
 // MARK: - Create
 
 extension RoleController {
-    
-    /// Crea un rol personalizado en la organización
+
+    /// Crea un rol personalizado en la organización autenticada.
+    ///
     /// POST /api/roles
+    ///
+    /// Requiere el permiso `rolesManage`.
+    ///
+    /// El servidor genera el código del rol y asigna la organización
+    /// del usuario autenticado. Esta operación únicamente permite
+    /// crear roles personalizados.
+    ///
+    /// - Throws:
+    ///   - `400 Bad Request` si los datos son inválidos.
+    ///   - `403 Forbidden` si faltan permisos.
+    ///   - `409 Conflict` si el nombre ya existe en la organización.
     @Sendable
     func create(req: Request) async throws -> RoleDTO {
-        let payload = try req.jwtPayload
-        
-        guard try await hasPermission(req: req, payload: payload, permission: .rolesManage) else {
+        let actor = try req.authenticatedUser
+
+        guard actor.hasPermission(.rolesManage) else {
             throw Abort(.forbidden, reason: "No tienes permiso para crear roles.")
         }
-        
+
         let input = try req.content.decode(CreateRoleRequest.self)
         try input.validate()
         let normalized = input.normalized()
-        
-        // Verificar que el nombre no existe ya en la organización
+
+        // Comprobar si ya existe un rol con el mismo nombre en la organización.
         let existing = try await Role.query(on: req.db)
             .filter(\.$name == normalized.name)
-            .filter(\.$organization.$id == payload.organizationID)
+            .filter(\.$organization.$id == actor.organizationID)
             .first()
-        
+
         guard existing == nil else {
             throw APIError.roleNameAlreadyInUse
         }
-        
+
         let role = Role(
             code: "custom_\(UUID().uuidString.lowercased())",
             name: normalized.name,
             description: "",
             permissions: normalized.permissions,
             isSystem: false,
-            organizationID: payload.organizationID
+            organizationID: actor.organizationID
         )
+
         try await role.save(on: req.db)
-        
+
         return try role.toDTO()
     }
 }
@@ -86,55 +111,48 @@ extension RoleController {
 // MARK: - Update
 
 extension RoleController {
-    
-    /// Actualiza un rol personalizado
+
+    /// Actualiza un rol personalizado de la organización autenticada.
+    ///
     /// PUT /api/roles/:roleID
+    ///
+    /// Requiere el permiso `rolesManage`.
+    /// Los campos ausentes conservan su valor actual.
+    ///
+    /// - Throws:
+    ///   - `400 Bad Request` si la petición o el identificador son inválidos.
+    ///   - `403 Forbidden` si faltan permisos.
+    ///   - `404 Not Found` si el rol no existe o pertenece a otra organización.
+    ///   - `409 Conflict` si es un rol protegido del sistema.
     @Sendable
     func update(req: Request) async throws -> RoleDTO {
-        let payload = try req.jwtPayload
-        
-        guard try await hasPermission(req: req, payload: payload, permission: .rolesManage) else {
+        let actor = try req.authenticatedUser
+
+        guard actor.hasPermission(.rolesManage) else {
             throw Abort(.forbidden, reason: "No tienes permiso para editar roles.")
         }
-        
-        guard let roleID = req.parameters.get("roleID", as: UUID.self) else {
-            throw Abort(.badRequest, reason: "ID de rol inválido.")
-        }
-        
-        guard let role = try await Role.query(on: req.db)
-            .filter(\.$id == roleID)
-            .first()
-        else {
-            throw Abort(.notFound, reason: "Rol no encontrado.")
-        }
-        
-        // No se pueden editar roles de sistema
-        guard !role.isSystem else {
-            throw APIError.systemRoleProtected
-        }
-        
-        // Solo puede editar roles de su organización
-        guard role.$organization.id == payload.organizationID else {
-            throw Abort(.forbidden, reason: "No tienes permiso para editar este rol.")
-        }
-        
+
+        let role = try await requireManageableRole(from: req, actor: actor)
+
         let input = try req.content.decode(UpdateRoleRequest.self)
         try input.validate()
-        
+
         guard !input.isEmpty else {
             throw Abort(.badRequest, reason: "No hay campos para actualizar.")
         }
-        
+
         let normalized = input.normalized()
-        
+
         if let name = normalized.name {
             role.name = name
         }
+
         if let permissions = normalized.permissions {
             role.permissions = permissions
         }
-        
+
         try await role.save(on: req.db)
+
         return try role.toDTO()
     }
 }
@@ -142,63 +160,75 @@ extension RoleController {
 // MARK: - Delete
 
 extension RoleController {
-    
-    /// Elimina un rol personalizado
+
+    /// Elimina un rol personalizado de la organización autenticada.
+    ///
     /// DELETE /api/roles/:roleID
+    ///
+    /// Requiere el permiso `rolesManage`.
+    /// Los roles de sistema y los asignados a usuarios están protegidos.
+    ///
+    /// - Returns: `204 No Content` cuando se elimina correctamente.
+    ///
+    /// - Throws:
+    ///   - `400 Bad Request` si el identificador es inválido.
+    ///   - `403 Forbidden` si faltan permisos.
+    ///   - `404 Not Found` si el rol no existe o pertenece a otra organización.
+    ///   - `409 Conflict` si el rol está protegido o en uso.
     @Sendable
     func delete(req: Request) async throws -> HTTPStatus {
-        let payload = try req.jwtPayload
-        
-        guard try await hasPermission(req: req, payload: payload, permission: .rolesManage) else {
+        let actor = try req.authenticatedUser
+
+        guard actor.hasPermission(.rolesManage) else {
             throw Abort(.forbidden, reason: "No tienes permiso para eliminar roles.")
         }
-        
+
+        let role = try await requireManageableRole(from: req, actor: actor)
+        let roleID = try role.requireID()
+
+        let usersWithRole = try await User.query(on: req.db)
+            .filter(\.$role.$id == roleID)
+            .count()
+
+        guard usersWithRole == 0 else {
+            throw APIError.roleInUse
+        }
+
+        try await role.delete(on: req.db)
+
+        return .noContent
+    }
+}
+
+// MARK: - Private Helpers
+
+private extension RoleController {
+
+    /// Recupera un rol personalizado de la organización autenticada.
+    ///
+    /// El llamador debe verificar previamente el permiso `rolesManage`.
+    /// Los roles de otras organizaciones se consideran inexistentes
+    /// para evitar revelar su existencia.
+    func requireManageableRole(
+        from req: Request,
+        actor: AuthenticatedUser
+    ) async throws -> Role {
+
         guard let roleID = req.parameters.get("roleID", as: UUID.self) else {
             throw Abort(.badRequest, reason: "ID de rol inválido.")
         }
-        
-        guard let role = try await Role.query(on: req.db)
+
+        guard let role = try await Role.visibleQuery(for: actor, on: req.db)
             .filter(\.$id == roleID)
             .first()
         else {
             throw Abort(.notFound, reason: "Rol no encontrado.")
         }
-        
-        // No se pueden eliminar roles de sistema
+
         guard !role.isSystem else {
             throw APIError.systemRoleProtected
         }
-        
-        // Solo puede eliminar roles de su organización
-        guard role.$organization.id == payload.organizationID else {
-            throw Abort(.forbidden, reason: "No tienes permiso para eliminar este rol.")
-        }
-        
-        // Verificar que no hay usuarios con este rol
-        let usersWithRole = try await User.query(on: req.db)
-            .filter(\.$role.$id == roleID)
-            .count()
-        
-        guard usersWithRole == 0 else {
-            throw APIError.roleInUse
-        }
-        
-        try await role.delete(on: req.db)
-        return .noContent
-    }
-}
 
-// MARK: - Helpers
-
-extension RoleController {
-    
-    private func hasPermission(req: Request, payload: NexusJWTPayload, permission: Permission) async throws -> Bool {
-        guard let role = try await Role.query(on: req.db)
-            .filter(\.$code == payload.roleCode)
-            .first()
-        else {
-            return false
-        }
-        return role.permissions.contains(permission)
+        return role
     }
 }
